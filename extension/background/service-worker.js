@@ -2,6 +2,7 @@ import { StockhubClient, getSettings } from '../lib/stockhub-api.js';
 import { SyncStateManager, formatSummary } from './orchestrator-state.js';
 import { blobToBase64 } from '../lib/dom-helpers.js';
 import { addHistoryEntry } from '../lib/history.js';
+import { getNativeReportFileName } from './native-file-policy.js';
 
 const browserApi = typeof browser !== 'undefined' ? browser : (typeof chrome !== 'undefined' ? chrome : null);
 const stateManager = new SyncStateManager();
@@ -576,18 +577,7 @@ async function runSync(options = { shopee: true, tokopedia: true }) {
 
         broadcastProgress('Menunggu file pesanan Shopee...', 'running', 25, 'Shopee: Unduh');
         const downloadInfo = await downloadPromise;
-        let fileBlob;
-        try {
-          fileBlob = await obtainFileBlob(shopeeTab.id, downloadInfo, exportRes);
-        } catch (error) {
-          const downloadedName = downloadInfo?.filename?.split(/[\\/]/).pop() || exportRes.fileName || '';
-          const nativeFile = await readFileFromNative(
-            downloadedName,
-            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            downloadedName
-          );
-          fileBlob = nativeFile.blob;
-        }
+        const fileBlob = await obtainFileBlob(shopeeTab.id, downloadInfo, exportRes);
         broadcastProgress('Upload Order Shopee ke Stock-Hub...', 'running', 30, 'Shopee: Upload Order');
         const uploadRes = await client.uploadOrderFile(fileBlob, 'shopee-order.xlsx');
         if (!uploadRes?.ok) {
@@ -640,7 +630,7 @@ async function runSync(options = { shopee: true, tokopedia: true }) {
 
         const expectedName = String(exportRes.fileName || '').split(/[\\/]/).pop().replace(/:/g, '_');
         if (!expectedName) throw new Error('Nama report Tokopedia terbaru tidak tersedia.');
-        const nativeFile = await readTokopediaFileFromNative(expectedName);
+        const nativeFile = await readTokopediaFileFromNative(getNativeReportFileName('tokopedia', { filename: expectedName }));
         const fileBlob = nativeFile.blob;
         broadcastProgress('Upload Order TikTok ke Stock-Hub...', 'running', 55, 'TikTok: Upload Order');
         const fileName = nativeFile.fileName;
