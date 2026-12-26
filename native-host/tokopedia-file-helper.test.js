@@ -12,6 +12,13 @@ test('rejects tiny metadata', () => assert.equal(validateCsv(Buffer.from('downlo
 test('accepts XLSX ZIP signature', () => assert.equal(validateXlsx(Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(100)])), true));
 test('rejects non-XLSX bytes', () => assert.equal(validateXlsx(Buffer.from('not an xlsx file')), false));
 test('rejects path traversal', () => assert.throws(() => resolveDownloadPath('C:\\Downloads', '..\\secret.csv')));
+test('finds an exact valid Shopee XLSX report', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stockhub-'));
+  const xlsx = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(100)]);
+  fs.writeFileSync(path.join(dir, 'Order.all.xlsx'), xlsx);
+  assert.equal(path.basename(findReportFile(dir, 'Order.all.xlsx')), 'Order.all.xlsx');
+  fs.rmSync(dir, { recursive: true, force: true });
+});
 test('prefers exact valid report', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'stockhub-'));
   fs.writeFileSync(path.join(dir, 'All order.csv'), csv);

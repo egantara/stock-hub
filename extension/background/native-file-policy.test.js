@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getNativeReportFileName } from './native-file-policy.js';
 
-test('does not route Shopee XLSX files to the Tokopedia CSV helper', () => {
-  assert.equal(getNativeReportFileName('shopee', { filename: 'orders.xlsx' }, {}), null);
+test('routes Shopee XLSX files to the native helper by basename', () => {
+  assert.equal(getNativeReportFileName('shopee', { filename: 'C:\\Downloads\\orders.xlsx' }, {}), 'orders.xlsx');
 });
 
 test('does not route missing Tokopedia filenames to the native helper', () => {

@@ -10,7 +10,8 @@ function validXlsx(buffer) {
   return Buffer.isBuffer(buffer) && buffer.length >= 100 && buffer[0] === 0x50 && buffer[1] === 0x4b && buffer[2] === 0x03 && buffer[3] === 0x04;
 }
 function safePath(root, name) {
-  if (typeof name !== 'string' || !name.toLowerCase().endsWith('.csv') || /[\\/]/.test(name)) throw new Error('Nama file report tidak valid.');
+  const isSupportedReport = typeof name === 'string' && /\.(?:csv|xlsx)$/i.test(name);
+  if (!isSupportedReport || /[\\/]/.test(name)) throw new Error('Nama file report tidak valid.');
   const base = path.resolve(root); const target = path.resolve(base, name);
   if (path.dirname(target) !== base) throw new Error('Path report tidak valid.');
   return target;

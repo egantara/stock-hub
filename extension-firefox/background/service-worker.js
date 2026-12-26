@@ -577,7 +577,19 @@ async function runSync(options = { shopee: true, tokopedia: true }) {
 
         broadcastProgress('Menunggu file pesanan Shopee...', 'running', 25, 'Shopee: Unduh');
         const downloadInfo = await downloadPromise;
-        const fileBlob = await obtainFileBlob(shopeeTab.id, downloadInfo, exportRes);
+        let fileBlob;
+        try {
+          fileBlob = await obtainFileBlob(shopeeTab.id, downloadInfo, exportRes);
+        } catch (error) {
+          const downloadedName = getNativeReportFileName('shopee', downloadInfo, exportRes);
+          if (!downloadedName) throw error;
+          const nativeFile = await readFileFromNative(
+            downloadedName,
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            downloadedName
+          );
+          fileBlob = nativeFile.blob;
+        }
         broadcastProgress('Upload Order Shopee ke Stock-Hub...', 'running', 30, 'Shopee: Upload Order');
         const uploadRes = await client.uploadOrderFile(fileBlob, 'shopee-order.xlsx');
         if (!uploadRes?.ok) {

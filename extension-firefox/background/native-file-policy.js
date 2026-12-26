@@ -1,5 +1,5 @@
 export function getNativeReportFileName(marketplace, downloadInfo = {}, exportRes = {}) {
-  if (marketplace !== 'tokopedia') return null;
+  if (!['shopee', 'tokopedia'].includes(marketplace)) return null;
   const name = String(downloadInfo?.filename || exportRes?.fileName || '').split(/[\\/]/).pop() || '';
-  return name || null;
+  return /\.(?:csv|xlsx)$/i.test(name) ? name : null;
 }

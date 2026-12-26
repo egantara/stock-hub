@@ -14,7 +14,8 @@ export function validateXlsx(buffer) {
 }
 
 export function resolveDownloadPath(downloadsDir, fileName) {
-  if (typeof fileName !== 'string' || !fileName.toLowerCase().endsWith('.csv') || /[\\/]/.test(fileName)) {
+  const isSupportedReport = typeof fileName === 'string' && /\.(?:csv|xlsx)$/i.test(fileName);
+  if (!isSupportedReport || /[\\/]/.test(fileName)) {
     throw new Error('Nama file report tidak valid.');
   }
   const root = path.resolve(downloadsDir);
@@ -25,8 +26,10 @@ export function resolveDownloadPath(downloadsDir, fileName) {
 
 export function findReportFile(downloadsDir, fileName) {
   const exact = resolveDownloadPath(downloadsDir, fileName);
-  if (fs.existsSync(exact) && validateCsv(fs.readFileSync(exact))) return exact;
-  return null;
+  if (!fs.existsSync(exact)) return null;
+  const buffer = fs.readFileSync(exact);
+  const valid = /\.xlsx$/i.test(fileName) ? validateXlsx(buffer) : validateCsv(buffer);
+  return valid ? exact : null;
 }
 
 function writeMessage(value) {
@@ -49,7 +52,7 @@ process.stdin.on('data', chunk => {
       if (message.action !== 'read-download') throw new Error('Action tidak didukung.');
       const downloadsDir = process.env.STOCKHUB_DOWNLOADS_DIR || path.join(os.homedir(), 'Downloads');
       const filePath = findReportFile(downloadsDir, message.fileName);
-      if (!filePath) throw new Error('Report CSV valid tidak ditemukan di Downloads.');
+      if (!filePath) throw new Error('Report file valid tidak ditemukan di Downloads.');
       const buffer = fs.readFileSync(filePath);
       writeMessage({ ok: true, fileName: path.basename(filePath), base64: buffer.toString('base64') });
     } catch (error) {
