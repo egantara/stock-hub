@@ -585,13 +585,12 @@ document.documentElement.dataset.theme = theme;
 
 
       .grid-main {
-    display: grid;
-    grid-template-columns: minmax(600px, 1fr) minmax(260px, 0.42fr) minmax(540px, 0.88fr);
-    gap: 18px;
-    margin-bottom: 22px;
-
-    align-items: stretch;
-}
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.52fr) minmax(0, 0.52fr) minmax(0, 0.72fr);
+        gap: 18px;
+        margin-bottom: 22px;
+        align-items: stretch;
+      }
 
       .grid-bottom {
         display: grid;
@@ -732,10 +731,6 @@ transition:
         width: 100%;
       }
 
-      #download .cards {
-        grid-template-columns: repeat(2, minmax(210px, 1fr));
-      }
-
       .quick:hover {
       border-color:var(--drop-hover);
     background: linear-gradient(180deg, var(--surface), var(--surface-soft));
@@ -770,45 +765,32 @@ transition:
         color: var(--muted);
       }
 
-      .cards {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 14px;
-      }
-
-      .export-card {
-        display: grid;
-        min-height: 274px;
-        align-content: center;
-        justify-items: center;
-        gap: 10px;
-        padding: 20px;
-        border: 1px dashed var(--line);
-        border-radius: 8px;
-        background: var(--surface-soft);
-        text-align: center;
-      }
-
-      .export-card.tiktok {
-        background: var(--surface-soft);
-      }
-
       .drop h3,
-      .quick strong,
-      .export-card h3 {
+      .quick strong {
         font-size: 15px;
         line-height: 1.3;
       }
 
       .drop small,
-      .quick small,
-      .export-card .muted {
+      .quick small {
         font-size: 13px;
         line-height: 1.5;
       }
 
-      .export-card .button {
+      .export-actions {
+        display: grid;
+        grid-template-rows: repeat(2, minmax(0, 1fr));
+        justify-items: center;
+        gap: 10px;
         width: 100%;
+        height: 100%;
+        align-content: stretch;
+      }
+
+      .export-actions .button {
+        width: 50%;
+        min-height: 44px;
+        height: 100%;
       }
 
       .activity-list {
@@ -1082,7 +1064,7 @@ color:var(--badge-text);
 
       .drop,
       .quick,
-      .export-card {
+      #factoryOrder .quick {
         min-height: 0;
         height: 250px;
         padding: 12px;
@@ -1093,8 +1075,8 @@ color:var(--badge-text);
       .drop.status { border-color: #c99547; }
       .note-row { margin-top: 10px; }
       #quick .quick { height: 250px; }
-      #download .cards { height: 250px; }
-      .export-card { height: 250px; }
+      #factoryOrder { height: 250px; }
+      #download .export-actions { height: 150px; }
 
       .metrics { gap: 12px; }
       .metric { min-height: 80px; padding: 10px 12px; gap: 10px; }
@@ -1106,7 +1088,7 @@ color:var(--badge-text);
         .global-search { order: 3; width: 100%; }
         .topbar { flex-wrap: wrap; }
         .grid-main { grid-template-columns: 1fr 1fr; }
-        #download { grid-column: 1 / -1; }
+        #download { grid-column: auto; }
       }
 
       .drawer {
@@ -1446,7 +1428,6 @@ color:var(--badge-text);
         .grid-main,
         .grid-bottom,
         .upload-row,
-        .cards,
         .modal-grid,
         .sku-columns,
         #factoryOrderModal .sku-columns {
@@ -1476,8 +1457,13 @@ color:var(--badge-text);
           justify-self: end;
         }
 
-        #download .cards {
-          grid-template-columns: 1fr;
+        #download .export-actions {
+          width: 100%;
+          height: 150px;
+        }
+
+        #download .export-actions .button {
+          width: 50%;
         }
       }
     </style>
@@ -1643,53 +1629,46 @@ color:var(--badge-text);
             </div>
           </div>
 
-          <div class="panel" id="quick">
-  <div class="panel-head">
-    <div>
-      <h2>Quick Action (Multi SKU)</h2>
-      <p class="muted">Fast stock changes without uploading a file</p>
-    </div>
-  </div>
+                    <div class="panel" id="quick">
+            <div class="panel-head">
+              <div>
+                <h2>Quick Action (Multi SKU)</h2>
+                <p class="muted">Fast stock changes without uploading a file</p>
+              </div>
+            </div>
+            <button class="quick primary" type="button" data-quick="multi">
+              <span class="mini-icon">⊞</span>
+              <strong>Multi SKU Processor</strong>
+              <small>Restock • Sales • Set Stock<br>Update Status • Check Stock</small>
+            </button>
+          </div>
 
-  <button class="quick primary" type="button" data-quick="multi">
-  <span class="mini-icon">⊞</span>
-
-  <strong>Multi SKU Processor</strong>
-
-  <small>
-    Restock • Sales • Set Stock<br>
-    Update Status • Check Stock
-  </small>
-</button>
-   <button class="quick" type="button" data-factory-order>
-   <span class="mini-icon">▣</span>
-   <strong>Pesanan Pabrik</strong>
-   <small>Pilih SKU manual • Isi qty pesanan<br>Download sheet dengan foto produk</small>
-   </button>
+          <div class="panel" id="factoryOrder">
+            <div class="panel-head">
+              <div>
+                <h2>Pesanan Pabrik</h2>
+                <p class="muted">Pilih SKU manual untuk dibuatkan sheet.</p>
+              </div>
+            </div>
+            <button class="quick" type="button" data-factory-order>
+              <span class="mini-icon">▣</span>
+              <strong>Pesanan Pabrik</strong>
+              <small>Pilih SKU manual, qty opsional<br>Download dengan foto produk</small>
+            </button>
           </div>
 
           <div class="panel" id="download">
-    <div class="panel-head">
-      <div>
-        <h2>Download Export</h2>
-        <p class="muted">Download stock update files for marketplaces</p>
-      </div>
-    </div>
-    <div class="cards">
-      <div class="export-card">
-        <div class="icon">S</div>
-        <h3>Shopee Export</h3>
-        <p class="muted">Stock update for Shopee</p>
-        <a class="button light" href="#" data-export="shopee">Download</a>
-      </div>
-      <div class="export-card tiktok">
-        <div class="icon">T</div>
-        <h3>TikTok Export</h3>
-        <p class="muted">Stock update for TikTok Shop</p>
-        <a class="button light" href="#" data-export="tiktok">Download</a>
-      </div>
-    </div>
-  </div>
+            <div class="panel-head">
+              <div>
+                <h2>Download Export</h2>
+                <p class="muted">Download stock update files for marketplaces</p>
+              </div>
+            </div>
+            <div class="export-actions">
+              <a class="button light" href="#" data-export="shopee">Shopee Export</a>
+              <a class="button light" href="#" data-export="tiktok">TikTok Export</a>
+            </div>
+          </div>
         </section>
 
         <section class="grid-bottom">
@@ -1770,7 +1749,7 @@ color:var(--badge-text);
         </div>
         <div class="note-row">
           <span class="status" id="factoryOrderStatus" role="status" aria-live="polite"></span>
-          <button class="button" id="downloadFactoryOrder" type="button">Download Sheet Pabrik</button>
+          <button class="button" id="downloadFactoryOrder" type="button">Download</button>
         </div>
       </div>
     </div>

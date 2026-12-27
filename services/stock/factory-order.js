@@ -10,8 +10,6 @@ import {
 import { loadTemplatePhoto as defaultLoadTemplatePhoto } from "./template.js";
 
 const PHOTO_MAX = 56;
-const CROP_MARGIN = 4;
-const BACKGROUND_DISTANCE = 48;
 
 function cellText(value) {
   return String(value ?? "").trim();
@@ -19,6 +17,10 @@ function cellText(value) {
 
 function asNonNegativeInteger(value) {
   const text = cellText(value);
+
+  if (text === "") {
+    return 0;
+  }
 
   if (!/^\d+$/.test(text)) {
     return null;
@@ -82,114 +84,6 @@ export function validateFactoryOrderItems({ items, store, photoMap = new Map() }
   });
 }
 
-function imagePixelSize(buffer) {
-  try {
-    const metadata = sharp(buffer);
-    return metadata.metadata();
-  } catch (error) {
-    return null;
-  }
-}
-
-export async function cropFactoryPhoto(buffer) {
-  if (!Buffer.isBuffer(buffer) || !buffer.length) {
-    return buffer;
-  }
-
-  try {
-    const source = sharp(buffer, { failOn: "none" });
-    const metadata = await source.metadata();
-    if (!metadata.width || !metadata.height || metadata.width * metadata.height > 4_000_000) {
-      return buffer;
-    }
-
-    const { data, info } = await source.ensureAlpha().raw().toBuffer({ resolveWithObject: true });
-    const width = info.width;
-    const height = info.height;
-    const pixelCount = width * height;
-    const visited = new Uint8Array(pixelCount);
-    const queue = [];
-    const background = data;
-    const distance = index => {
-      const offset = index * 4;
-      const dr = background[offset] - background[0];
-      const dg = background[offset + 1] - background[1];
-      const db = background[offset + 2] - background[2];
-      return Math.sqrt(dr * dr + dg * dg + db * db);
-    };
-    for (let x = 0; x < width; x += 1) {
-      if (distance(x) > BACKGROUND_DISTANCE || distance((height - 1) * width + x) > BACKGROUND_DISTANCE) return buffer;
-    }
-    for (let y = 0; y < height; y += 1) {
-      if (distance(y * width) > BACKGROUND_DISTANCE || distance(y * width + width - 1) > BACKGROUND_DISTANCE) return buffer;
-    }
-
-    const add = index => {
-      if (index < 0 || index >= pixelCount || visited[index]) return;
-      if (distance(index) > BACKGROUND_DISTANCE) return;
-      visited[index] = 1;
-      queue.push(index);
-    };
-    for (let x = 0; x < width; x += 1) {
-      add(x);
-      add((height - 1) * width + x);
-    }
-    for (let y = 0; y < height; y += 1) {
-      add(y * width);
-      add(y * width + width - 1);
-    }
-
-    let head = 0;
-    while (head < queue.length) {
-      const index = queue[head++];
-      if (distance(index) > BACKGROUND_DISTANCE) continue;
-      const x = index % width;
-      const y = Math.floor(index / width);
-      add(index - 1);
-      add(index + 1);
-      add(index - width);
-      add(index + width);
-      if (x === 0) visited[index - 1] = 1;
-      if (x === width - 1) visited[index + 1] = 1;
-      if (y === 0) visited[index - width] = 1;
-      if (y === height - 1) visited[index + width] = 1;
-    }
-
-    let left = width;
-    let top = height;
-    let right = -1;
-    let bottom = -1;
-    for (let index = 0; index < pixelCount; index += 1) {
-      if (visited[index]) continue;
-      const x = index % width;
-      const y = Math.floor(index / width);
-      left = Math.min(left, x);
-      top = Math.min(top, y);
-      right = Math.max(right, x);
-      bottom = Math.max(bottom, y);
-    }
-
-    if (right < left || bottom < top) return buffer;
-    const objectWidth = right - left + 1;
-    const objectHeight = bottom - top + 1;
-    if (objectWidth < 2 || objectHeight < 2 || objectWidth * objectHeight > pixelCount * 0.96) return buffer;
-
-    if (left === 0 || top === 0 || right === width - 1 || bottom === height - 1) {
-      return buffer;
-    }
-
-    const cropLeft = Math.max(0, left - CROP_MARGIN);
-    const cropTop = Math.max(0, top - CROP_MARGIN);
-    const cropWidth = Math.min(width - cropLeft, objectWidth + CROP_MARGIN * 2);
-    const cropHeight = Math.min(height - cropTop, objectHeight + CROP_MARGIN * 2);
-    return await sharp(buffer, { failOn: "none" })
-      .extract({ left: cropLeft, top: cropTop, width: cropWidth, height: cropHeight })
-      .toBuffer();
-  } catch (error) {
-    return buffer;
-  }
-}
-
 function scaledSize(buffer) {
   return sharp(buffer, { failOn: "none" })
     .metadata()
@@ -250,16 +144,15 @@ export async function buildFactoryOrderTemplate({ google, items, validatedItems,
         continue;
       }
 
-      const cropped = await cropFactoryPhoto(photo.buffer);
-      const imageKey = cropped.toString("base64");
+      const imageKey = photo.buffer.toString("base64");
       let imageId = imageIds.get(imageKey);
 
       if (!imageId) {
-        imageId = workbook.addImage({ buffer: cropped, extension: photo.extension });
+        imageId = workbook.addImage({ buffer: photo.buffer, extension: photo.extension });
         imageIds.set(imageKey, imageId);
       }
 
-      const size = await scaledSize(cropped);
+      const size = await scaledSize(photo.buffer);
       sheet.addImage(imageId, {
         tl: { col: 0, row: row.number - 1 },
         ext: { width: size.width, height: size.height }
