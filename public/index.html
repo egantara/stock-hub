@@ -586,7 +586,7 @@ document.documentElement.dataset.theme = theme;
 
       .grid-main {
         display: grid;
-        grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.7fr) minmax(0, 0.7fr) minmax(0, 0.85fr);
+        grid-template-columns: minmax(0, 11fr) minmax(0, 3fr) minmax(0, 3fr) minmax(0, 3fr);
         gap: 18px;
         margin-bottom: 22px;
         align-items: stretch;
@@ -780,7 +780,6 @@ transition:
       .export-actions {
         display: grid;
         grid-template-rows: repeat(2, minmax(0, 1fr));
-        justify-items: center;
         gap: 10px;
         width: 100%;
         height: 100%;
@@ -788,7 +787,7 @@ transition:
       }
 
       .export-actions .button {
-        width: 50%;
+        width: 100%;
         min-height: 44px;
         height: 100%;
       }
@@ -1053,7 +1052,7 @@ color:var(--badge-text);
       #dashboard .grid-bottom { order: 3; }
 
       .grid-main {
-        grid-template-columns: repeat(4, minmax(0, 1fr));
+        grid-template-columns: minmax(0, 11fr) minmax(0, 3fr) minmax(0, 3fr) minmax(0, 3fr);
         gap: 12px;
       }
 
