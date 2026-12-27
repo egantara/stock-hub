@@ -9,7 +9,8 @@ import {
 } from "../product/photo.js";
 import { loadTemplatePhoto as defaultLoadTemplatePhoto } from "./template.js";
 
-const PHOTO_MAX = 56;
+const PHOTO_MAX = 112;
+const PHOTO_COLUMN_PX = 116;
 
 function cellText(value) {
   return String(value ?? "").trim();
@@ -110,7 +111,7 @@ export async function buildFactoryOrderTemplate({ google, items, validatedItems,
   const sheet = workbook.addWorksheet("PESANAN PABRIK");
 
   sheet.columns = [
-    { header: "FOTO", key: "foto", width: 12 },
+    { header: "FOTO", key: "foto", width: 16 },
     { header: "SKU", key: "sku", width: 30 },
     { header: "NAMA", key: "nama", width: 44 },
     { header: "VARIASI", key: "variasi", width: 26 },
@@ -132,7 +133,7 @@ export async function buildFactoryOrderTemplate({ google, items, validatedItems,
       qtyPesan: item.qtyPesan,
       catatan: item.catatan
     });
-    row.height = 56;
+    row.height = PHOTO_MAX;
 
     if (!item.foto) {
       continue;
@@ -153,9 +154,13 @@ export async function buildFactoryOrderTemplate({ google, items, validatedItems,
       }
 
       const size = await scaledSize(photo.buffer);
+      const scaleToColumn = Math.min(PHOTO_COLUMN_PX / size.width, 1);
       sheet.addImage(imageId, {
         tl: { col: 0, row: row.number - 1 },
-        ext: { width: size.width, height: size.height }
+        ext: {
+          width: Math.max(1, Math.round(size.width * scaleToColumn)),
+          height: Math.max(1, Math.round(size.height * scaleToColumn))
+        }
       });
     } catch (error) {
       console.error("FACTORY ORDER PHOTO ERROR:", item.sku, error.message);

@@ -586,7 +586,7 @@ document.documentElement.dataset.theme = theme;
 
       .grid-main {
         display: grid;
-        grid-template-columns: minmax(0, 1.35fr) minmax(0, 0.52fr) minmax(0, 0.52fr) minmax(0, 0.72fr);
+        grid-template-columns: minmax(0, 1.55fr) minmax(0, 0.7fr) minmax(0, 0.7fr) minmax(0, 0.85fr);
         gap: 18px;
         margin-bottom: 22px;
         align-items: stretch;
@@ -1053,7 +1053,7 @@ color:var(--badge-text);
       #dashboard .grid-bottom { order: 3; }
 
       .grid-main {
-        grid-template-columns: minmax(570px, 1.5fr) minmax(270px, 0.62fr) minmax(470px, 0.9fr);
+        grid-template-columns: repeat(4, minmax(0, 1fr));
         gap: 12px;
       }
 
@@ -1647,7 +1647,7 @@ color:var(--badge-text);
             <div class="panel-head">
               <div>
                 <h2>Pesanan Pabrik</h2>
-                <p class="muted">Pilih SKU manual untuk dibuatkan sheet.</p>
+                <p class="muted">Pilih SKU manual untuk dibuatkan pesanan.</p>
               </div>
             </div>
             <button class="quick" type="button" data-factory-order>
@@ -1732,7 +1732,7 @@ color:var(--badge-text);
         <div class="panel-head">
           <div>
             <h2 id="factoryOrderTitle">Pesanan Pabrik</h2>
-            <p class="muted" id="factoryOrderHint">Pilih SKU manual, isi jumlah pesanan, lalu download sheet.</p>
+            <p class="muted" id="factoryOrderHint">Pilih SKU manual, isi jumlah pesanan, lalu download.</p>
           </div>
           <button class="button light" type="button" data-close-factory>Tutup</button>
         </div>
@@ -2332,7 +2332,7 @@ function toggleTheme() {
         }
 
         const items = factorySelectedItems.map(item => ({ sku: item.sku, qty: item.qty, note: item.note }));
-        setStatus(factoryOrderStatus, "Membuat sheet pabrik...");
+        setStatus(factoryOrderStatus, "Membuat pesanan pabrik...");
         downloadFactoryOrderButton.disabled = true;
 
         try {
@@ -2343,7 +2343,7 @@ function toggleTheme() {
           });
           if (!response.ok) {
             const payload = await response.json().catch(() => ({}));
-            throw new Error(payload.error || "Gagal membuat sheet pabrik.");
+            throw new Error(payload.error || "Gagal membuat pesanan pabrik.");
           }
 
           const blob = await response.blob();
@@ -2355,7 +2355,7 @@ function toggleTheme() {
           link.click();
           link.remove();
           URL.revokeObjectURL(url);
-          setStatus(factoryOrderStatus, "Sheet pabrik berhasil dibuat.");
+          setStatus(factoryOrderStatus, "Pesanan pabrik berhasil dibuat.");
         } catch (error) {
           setStatus(factoryOrderStatus, error.message, true);
         } finally {

@@ -156,4 +156,9 @@ test("buildFactoryOrderTemplate embeds the original photo without cropping", asy
   assert.deepEqual(sheet.getRow(3).values.slice(2, 8), ["sku-empty", "Produk Kosong", "B", 1, 1, ""]);
   assert.equal(workbook.model.media.length > 0, true);
   assert.deepEqual(workbook.model.media[0].buffer, originalPhoto);
+  assert.equal(sheet.getColumn(1).width, 16);
+  assert.equal(sheet.getRow(2).height, 112);
+  assert.equal(sheet._media.length, 1);
+  assert.ok(sheet._media[0].range.ext.width <= 116);
+  assert.ok(sheet._media[0].range.ext.height <= 112);
 });
