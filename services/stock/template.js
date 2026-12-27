@@ -1,4 +1,6 @@
 import ExcelJS from "exceljs";
+import axios from "axios";
+import sharp from "sharp";
 
 import {
   loadStore
@@ -6,7 +8,9 @@ import {
 from "../google/store.js";
 
 import {
-  loadPhotoMap
+  loadPhotoMap,
+  normalizePhotoSku,
+  resolvePhotoUrl
 }
 from "../product/photo.js";
 
@@ -34,8 +38,64 @@ function parsePhotoDataUrl(value) {
 
   return {
     extension,
-    base64: match[2]
+    buffer: Buffer.from(match[2], "base64")
   };
+}
+
+function imageExtension(contentType, buffer) {
+  const type = String(contentType || "").split(";")[0].trim().toLowerCase();
+
+  if (type === "image/png" || (buffer[0] === 0x89 && buffer[1] === 0x50)) {
+    return "png";
+  }
+
+  if (type === "image/jpeg" || (buffer[0] === 0xff && buffer[1] === 0xd8)) {
+    return "jpeg";
+  }
+
+  if (type === "image/webp" || buffer.toString("ascii", 8, 12) === "WEBP") {
+    return "webp";
+  }
+
+  return "";
+}
+
+export async function loadTemplatePhoto(value, download = url => axios.get(url, {
+  responseType: "arraybuffer",
+  timeout: 20000,
+  maxContentLength: 12 * 1024 * 1024,
+  maxBodyLength: 12 * 1024 * 1024
+})) {
+  const dataUrl = parsePhotoDataUrl(value);
+
+  if (dataUrl) {
+    return dataUrl;
+  }
+
+  const url = resolvePhotoUrl(value);
+
+  if (!url) {
+    return null;
+  }
+
+  try {
+    const response = await download(url);
+    let buffer = Buffer.from(response.data);
+    let extension = imageExtension(response.headers?.["content-type"], buffer);
+
+    if (extension === "webp") {
+      buffer = await sharp(buffer).jpeg().toBuffer();
+      extension = "jpeg";
+    }
+
+    if (!PHOTO_EXTENSIONS.includes(extension)) {
+      return null;
+    }
+
+    return { extension, buffer };
+  } catch (error) {
+    return null;
+  }
 }
 
 function imagePixelSize(buffer, extension) {
@@ -166,6 +226,7 @@ export async function buildStockTemplate({ google }) {
     }
 
     const stock = store.stockMap.get(product.SKU);
+    const photoValue = photoMap.get(normalizePhotoSku(sku)) || product.FOTO;
 
     const row = sheet.addRow({
       sku,
@@ -178,22 +239,22 @@ export async function buildStockTemplate({ google }) {
 
     row.height = 46;
 
-    const photo = parsePhotoDataUrl(photoMap.get(sku));
+    const photo = await loadTemplatePhoto(photoValue);
 
     if (photo) {
       try {
-        let imageId = imageIds.get(photo.base64);
+        const imageKey = photo.buffer.toString("base64");
+        let imageId = imageIds.get(imageKey);
 
         if (!imageId) {
           imageId = workbook.addImage({
-            base64: photo.base64,
+            buffer: photo.buffer,
             extension: photo.extension
           });
-          imageIds.set(photo.base64, imageId);
+          imageIds.set(imageKey, imageId);
         }
 
-        const buffer = Buffer.from(photo.base64, "base64");
-        const size = scaledSize(buffer, photo.extension);
+        const size = scaledSize(photo.buffer, photo.extension);
 
         sheet.addImage(imageId, {
           tl: { col: 0, row: imageRow },

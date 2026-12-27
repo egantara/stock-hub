@@ -15,6 +15,11 @@ import {
 }
 from "../google/auth.js";
 
+import {
+  buildPhotoDriveConfig
+}
+from "./google-config.js";
+
 const LICENSE_SHEET_ID =
   process.env.LICENSE_SHEET_ID;
 
@@ -552,7 +557,9 @@ export async function loadLicense({
 
     privateKey:
       license.GOOGLE_PRIVATE_KEY
-        .replace(/\\n/g, "\n")
+        .replace(/\\n/g, "\n"),
+
+    ...buildPhotoDriveConfig(license)
 
   },
 
@@ -1038,12 +1045,7 @@ function buildContext({
         license.GOOGLE_PRIVATE_KEY
           .replace(/\\n/g, "\n"),
 
-      folderId:
-        String(
-          license.GOOGLE_DRIVE_FOLDER_ID ||
-          process.env.GOOGLE_DRIVE_FOLDER_ID ||
-          ""
-        ).trim()
+      ...buildPhotoDriveConfig(license)
 
     },
 
@@ -1269,14 +1271,8 @@ export async function loadWebUser({
     });
 
   return {
-
     ...context,
-
-    googleClient:
-      createGoogleSheets(
-        context.google
-      )
-
+    googleClient: createGoogleSheets(context.google)
   };
 
 }

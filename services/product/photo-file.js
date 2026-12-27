@@ -2,7 +2,6 @@ import XLSX from "xlsx";
 
 import axios from "axios";
 
-import sharp from "sharp";
 
 import {
   ValidationError,
@@ -32,10 +31,17 @@ import {
 from "./service.js";
 
 import {
+  assertPhotoWriteReady,
+  photoFileName,
+  photoKeyForSourceUrl,
+  storeOriginalPhoto
+}
+from "./photo-drive.js";
+
+import {
   ensurePhotoSheet,
   sniffImageMime,
   findTwinSkus,
-  SHEET_CELL_LIMIT,
   PHOTO_SHEET,
   syncProductFotoColumn
 }
@@ -48,15 +54,11 @@ from "./photo.js";
 // variasi), dipetakan ke SKU kembar yang VARIASI-nya cocok dengan nama opsi.
 // Kalau SKU tidak cocok / baris tidak punya foto variasi, dipakai galeri
 // ps_item_image.N sebagai cadangan. Foto sampul TIDAK dipakai.
-// Foto diunduh lalu dikompres server-side (sharp) menjadi base64 ~<=15KB,
-// lalu ditulis ke PHOTOS untuk semua SKU kembar (satu batch update).
+// Foto diunduh dalam byte asli lalu disimpan sebagai file Drive untuk semua
+// SKU kembar (satu batch update URL).
 //
 
-const TARGET_BYTES = 15 * 1024;
-
-const JPEG_QUALITIES = [75, 60, 45, 30];
-
-const DOWNLOAD_LIMIT_BYTES = 10 * 1024 * 1024;
+const DOWNLOAD_LIMIT_BYTES = 12 * 1024 * 1024;
 
 const DOWNLOAD_TIMEOUT_MS = 20000;
 
@@ -135,6 +137,10 @@ function columnIndexes(labels) {
     const nameIndex = labels.findIndex(other =>
       new RegExp(`^et_title_option_${match[1]}_for_variation_${match[2]}$`, "i").test(other)
     );
+
+    if (nameIndex < 0) {
+      return;
+    }
 
     variations.push({
       imageIndex: index,
@@ -312,7 +318,7 @@ export function findVariationUrl(variasiValue, variations) {
   return substringHit;
 }
 
-async function fetchImageDataUrl(url) {
+async function fetchOriginalImage(url) {
   const response = await axios.get(url, {
     responseType: "arraybuffer",
     timeout: DOWNLOAD_TIMEOUT_MS,
@@ -329,31 +335,7 @@ async function fetchImageDataUrl(url) {
     throw new BusinessError("Respons bukan gambar yang valid.");
   }
 
-  let output = null;
-
-  for (const quality of JPEG_QUALITIES) {
-    output = await sharp(buffer)
-      .resize({
-        width: 160,
-        height: 160,
-        fit: "inside",
-        withoutEnlargement: true
-      })
-      .jpeg({ quality })
-      .toBuffer();
-
-    if (output.length <= TARGET_BYTES) {
-      break;
-    }
-  }
-
-  const dataUrl = `data:image/jpeg;base64,${output.toString("base64")}`;
-
-  if (dataUrl.length > SHEET_CELL_LIMIT) {
-    throw new BusinessError("Foto terlalu besar setelah kompresi.");
-  }
-
-  return dataUrl;
+  return { buffer, mimeType };
 }
 
 async function mapWithConcurrency(items, limit, worker) {
@@ -388,6 +370,11 @@ export async function processMediaFile({
       "File tidak berisi baris media yang valid (perlu ID produk + link foto https)."
     );
   }
+
+  assertPhotoWriteReady({
+    folderId: google.folderId,
+    google
+  });
 
   const store = await loadStore({ google });
 
@@ -476,9 +463,22 @@ export async function processMediaFile({
     DOWNLOAD_CONCURRENCY,
     async url => {
       try {
+        const image = await fetchOriginalImage(url);
+        const stored = await storeOriginalPhoto({
+          google,
+          folderId: google.folderId,
+          key: photoKeyForSourceUrl(url),
+          fileName: photoFileName({
+            sku: photoKeyForSourceUrl(url),
+            extension: image.mimeType.split("/")[1]
+          }),
+          mimeType: image.mimeType,
+          buffer: image.buffer
+        });
+
         return {
           url,
-          dataUrl: await fetchImageDataUrl(url)
+          photoUrl: stored.url
         };
       } catch (error) {
         return {
@@ -502,7 +502,7 @@ export async function processMediaFile({
     }
 
     for (const sku of urlToSkus.get(item.url) || []) {
-      photoBySku.set(sku, item.dataUrl);
+      photoBySku.set(sku, item.photoUrl);
     }
   }
 
@@ -530,16 +530,16 @@ export async function processMediaFile({
   const updates = [];
   const appended = [];
 
-  for (const [sku, dataUrl] of photoBySku) {
+  for (const [sku, photoUrl] of photoBySku) {
     const existingRow = rowIndexBySku.get(sku);
 
     if (existingRow) {
       updates.push({
         range: `${PHOTO_SHEET}!B${existingRow}`,
-        values: [[dataUrl]]
+        values: [[photoUrl]]
       });
     } else {
-      appended.push([sku, dataUrl]);
+      appended.push([sku, photoUrl]);
     }
   }
 

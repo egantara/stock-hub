@@ -13,15 +13,20 @@ import { loadStore } from "../services/google/store.js";
 import { processSalesCommand } from "../services/stock/command/sales.js";
 import { processStockFile } from "../services/stock/file.js";
 import { buildStockTemplate } from "../services/stock/template.js";
+import {
+  buildFactoryOrderTemplate,
+  validateFactoryOrderItems
+} from "../services/stock/factory-order.js";
 import { processRestockCommand } from "../services/stock/command/restock.js";
 import { processSetCommand } from "../services/stock/command/set.js";
 import { processStockCommand } from "../services/stock/command/stock.js";
-import { uploadProductPhoto, resolvePhotoUrl, loadPhotoMap, syncProductFotoColumn } from "../services/product/photo.js";
+import { uploadProductPhoto, getPhotoForSku, resolvePhotoUrl, loadPhotoMap, syncProductFotoColumn } from "../services/product/photo.js";
 import { processMediaFile, isMediaFile } from "../services/product/photo-file.js";
 import { runTask } from "../services/utils/queue.js";
 import { nowWib } from "../services/utils/datetime.js";
 import { getWebClientErrorMessage, reportError } from "../services/errors/reporter.js";
 import { addFileLog, getFileLogs } from "../services/utils/file-log.js";
+import { groupActivities, normalizeActivityRow } from "../services/activity.js";
 
 const JSON_LIMIT = 1024 * 1024;
 const FILE_LIMIT = 12 * 1024 * 1024;
@@ -295,89 +300,6 @@ function asNumber(value) {
   return Number.isFinite(number) ? number : 0;
 }
 
-function formatTime(value) {
-  return String(value || "").trim();
-}
-
-function displayMarketplace(value) {
-  const normalized = String(value || "").trim().toUpperCase();
-  return normalized === "TOKOPEDIA" ? "TIKTOK" : normalized;
-}
-
-function normalizeActivityRow(row) {
-  if (row.TYPE === "UPLOAD" || row.TYPE === "DOWNLOAD") {
-    const label = row.TYPE === "UPLOAD"
-      ? `UPLOAD ORDER ${displayMarketplace(row.MARKETPLACE)}`
-      : `DOWNLOAD ${displayMarketplace(row.MARKETPLACE)}`;
-    return {
-      command: label,
-      sku: "",
-      qty: "",
-      marketplace: displayMarketplace(row.MARKETPLACE),
-      user: row.USER || "",
-      time: formatTime(row.TIMESTAMP || ""),
-      activityType: row.TYPE,
-      status: row.STATUS || "success"
-    };
-  }
-
-  return {
-    command: row.COMMAND || row.AKSI || row.ACTION || "Activity",
-    sku: row.SKU || "",
-    qty: row.QTY || "",
-    marketplace: row.MARKETPLACE || "",
-    user: row.USER || "",
-    time: formatTime(row.TIMESTAMP || row.DATE || row.CREATED_AT || row.WAKTU),
-    activityType: "STOCK",
-    status: "success"
-  };
-}
-
-function groupActivities(logs, fileLogs = []) {
-  const groups = new Map();
-  const orderItemsByMarketplace = new Map();
-
-  for (const row of logs) {
-    if (row.COMMAND !== "SALES" || !row.SKU) continue;
-    const marketplace = displayMarketplace(row.MARKETPLACE);
-    const items = orderItemsByMarketplace.get(marketplace) || [];
-    items.push({ sku: row.SKU, qty: row.QTY || "" });
-    orderItemsByMarketplace.set(marketplace, items);
-  }
-
-  const allRows = [
-    ...logs.map(row => ({ _source: "LOG", ...row })),
-    ...fileLogs.map(row => ({ _source: "FILE_LOG", ...row }))
-  ];
-
-  for (const row of allRows) {
-    const activity = normalizeActivityRow(row);
-    const batchKey = [activity.command, activity.marketplace, activity.user, activity.time].join("\u0000");
-    const group = groups.get(batchKey) || { ...activity, count: 0, items: [] };
-
-    if (!groups.has(batchKey)) {
-      groups.set(batchKey, group);
-    }
-
-    group.count += 1;
-
-    if (activity.activityType === "UPLOAD" && activity.command.startsWith("UPLOAD ORDER")) {
-      const marketplace = displayMarketplace(activity.marketplace);
-      group.items = orderItemsByMarketplace.get(marketplace) || [];
-      group.count = group.items.length;
-    }
-
-    if (activity.sku) {
-      group.items.push({
-        sku: activity.sku,
-        qty: activity.qty
-      });
-    }
-  }
-
-  return Array.from(groups.values()).reverse();
-}
-
 function buildDashboard({ store, logs, fileLogs = [], activityLimit = 5, lastSync = "" }) {
   const stockRows = store.stockRows || [];
   const productRows = store.productRows || [];
@@ -508,7 +430,7 @@ async function handleSearch(req, res) {
         variation: product.VARIASI || "",
         status: product.STATUS || "",
         marketplace: product.MARKETPLACE || "",
-        foto: resolvePhotoUrl(photoMap.get(String(product.SKU || "").trim()) || product.FOTO),
+        foto: resolvePhotoUrl(getPhotoForSku(photoMap, product.SKU) || product.FOTO),
         shopee: product.SHOPEE_PRODUCT_ID ? asNumber(stock?.STOCK) : null,
         tiktok: product.TIKTOK_PRODUCT_ID ? asNumber(stock?.STOCK) : null,
         stock: asNumber(stock?.STOCK),
@@ -543,7 +465,7 @@ async function handleProducts(req, res) {
         nama: product.NAMA || product.NAME || "",
         variasi: product.VARIASI || "",
         status: product.STATUS || "",
-        foto: resolvePhotoUrl(photoMap.get(sku) || product.FOTO),
+        foto: resolvePhotoUrl(getPhotoForSku(photoMap, sku) || product.FOTO),
         stock: asNumber(stock?.STOCK)
       };
     })
@@ -758,6 +680,31 @@ async function sendFile(res, filePath, fileName) {
   res.status(200).send(file);
 }
 
+async function handleFactoryOrder(req, res) {
+  const auth = await getAuth(req);
+  const body = await readJson(req);
+  const items = body.items;
+
+  if (!Array.isArray(items) || !items.length) {
+    const error = new Error("Pilih minimal satu SKU untuk pesanan pabrik.");
+    error.statusCode = 400;
+    throw error;
+  }
+
+  const store = await loadStore({ google: auth.google });
+  const photoMap = await loadPhotoMap({ google: auth.google }).catch(() => new Map());
+  const validatedItems = validateFactoryOrderItems({ items, store, photoMap });
+  const buffer = await runTask(() => buildFactoryOrderTemplate({
+    google: auth.google,
+    items,
+    validatedItems
+  }));
+
+  res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+  res.setHeader("Content-Disposition", "attachment; filename=\"factory-order.xlsx\"");
+  res.status(200).send(buffer);
+}
+
 async function handleExport(req, res) {
   const name = String(req.query?.name || "").trim().toLowerCase();
   const target = EXPORTS[name];
@@ -848,6 +795,11 @@ export default async function handler(req, res) {
 
     if (req.method === "POST" && route === "command") {
       await handleCommand(req, res);
+      return;
+    }
+
+    if (req.method === "POST" && route === "factory-order") {
+      await handleFactoryOrder(req, res);
       return;
     }
 

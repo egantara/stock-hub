@@ -883,7 +883,13 @@ transition:
         font-size: 13px;
       }
 
-      .activity-modal {
+      .activity-reason {
+         grid-column: 2 / -1;
+         color: var(--muted);
+         font-size: 12px;
+       }
+
+       .activity-modal {
         width: min(840px, 100%);
       }
 
@@ -1262,6 +1268,27 @@ color:var(--badge-text);
         padding: 6px 8px;
       }
 
+      #factoryOrderModal .modal {
+        width: min(980px, 100%);
+      }
+
+      #factoryOrderModal .sel-item {
+        grid-template-columns: minmax(0, 1fr) 112px 132px 36px;
+        align-items: end;
+      }
+
+      .factory-field {
+        display: grid;
+        gap: 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .factory-field .sel-value {
+        width: 100%;
+      }
+
       .sel-remove {
         width: 28px;
         height: 28px;
@@ -1421,7 +1448,8 @@ color:var(--badge-text);
         .upload-row,
         .cards,
         .modal-grid,
-        .sku-columns {
+        .sku-columns,
+        #factoryOrderModal .sku-columns {
           grid-template-columns: 1fr;
         }
 
@@ -1438,6 +1466,15 @@ color:var(--badge-text);
         .global-search { width: 100%; }
 
         .upload-row { grid-template-columns: 1fr 1fr; }
+
+        #factoryOrderModal .sel-item {
+          grid-template-columns: 1fr;
+          align-items: stretch;
+        }
+
+        #factoryOrderModal .sel-remove {
+          justify-self: end;
+        }
 
         #download .cards {
           grid-template-columns: 1fr;
@@ -1624,6 +1661,11 @@ color:var(--badge-text);
     Update Status • Check Stock
   </small>
 </button>
+   <button class="quick" type="button" data-factory-order>
+   <span class="mini-icon">▣</span>
+   <strong>Pesanan Pabrik</strong>
+   <small>Pilih SKU manual • Isi qty pesanan<br>Download sheet dengan foto produk</small>
+   </button>
           </div>
 
           <div class="panel" id="download">
@@ -1703,6 +1745,33 @@ color:var(--badge-text);
           <button class="button" id="runManual" type="button">Process</button>
         </div>
         <pre class="result" id="manualResult">No result yet.</pre>
+      </div>
+    </div>
+
+    <div class="drawer" id="factoryOrderModal" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="factoryOrderTitle" aria-describedby="factoryOrderHint">
+        <div class="panel-head">
+          <div>
+            <h2 id="factoryOrderTitle">Pesanan Pabrik</h2>
+            <p class="muted" id="factoryOrderHint">Pilih SKU manual, isi jumlah pesanan, lalu download sheet.</p>
+          </div>
+          <button class="button light" type="button" data-close-factory>Tutup</button>
+        </div>
+        <div class="sku-columns">
+          <div class="sku-col">
+            <div class="sku-col-head"><strong>1. Pilih Produk</strong><span class="status" id="factoryPickerStatus" role="status" aria-live="polite"></span></div>
+            <input class="picker-filter" id="factoryPickerFilter" type="search" placeholder="Filter nama, SKU, atau variasi..." spellcheck="false">
+            <div class="picker-grid" id="factoryPickerGrid"></div>
+          </div>
+          <div class="sku-col">
+            <div class="sku-col-head"><strong>2. Isi Pesanan</strong></div>
+            <div class="sel-list" id="factorySelectedList"></div>
+          </div>
+        </div>
+        <div class="note-row">
+          <span class="status" id="factoryOrderStatus" role="status" aria-live="polite"></span>
+          <button class="button" id="downloadFactoryOrder" type="button">Download Sheet Pabrik</button>
+        </div>
       </div>
     </div>
 
@@ -1814,6 +1883,13 @@ color:var(--badge-text);
       const manualResult = document.querySelector("#manualResult");
       const quickModal = document.querySelector("#quickModal");
       const activityModal = document.querySelector("#activityModal");
+       const factoryOrderModal = document.querySelector("#factoryOrderModal");
+       const factoryPickerFilter = document.querySelector("#factoryPickerFilter");
+       const factoryPickerGrid = document.querySelector("#factoryPickerGrid");
+       const factoryPickerStatus = document.querySelector("#factoryPickerStatus");
+       const factorySelectedList = document.querySelector("#factorySelectedList");
+       const factoryOrderStatus = document.querySelector("#factoryOrderStatus");
+       const downloadFactoryOrderButton = document.querySelector("#downloadFactoryOrder");
       const allActivityList = document.querySelector("#allActivityList");
       const guideModal = document.querySelector("#guideModal");
       const metricModal = document.querySelector("#metricModal");
@@ -1835,8 +1911,10 @@ const quickHint = document.querySelector("#quickHint");
       const photoInput = document.querySelector("#photoInput");
 
       let pickerProducts = null;
+      let factoryPickerProducts = null;
       let photoTargetSku = "";
       const selectedSkuItems = [];
+      const factorySelectedItems = [];
 
       loginUsernameInput.value = state.user;
 
@@ -1939,18 +2017,21 @@ function toggleTheme() {
         container.innerHTML = rows.map(item => {
           const logo = marketplaceLogo(item.marketplace, item.activityType);
           const isFileActivity = item.activityType === "UPLOAD" || item.activityType === "DOWNLOAD";
+          const count = Number(item.count || 0);
           const countLabel = isFileActivity
             ? (item.status === "failed" ? "Failed" : "Success")
-            : `${item.count || 0} items processed`;
-          const detail = (showDetails || isFileActivity) && item.items?.length ? `
+            : `${count} ${count === 1 ? "item" : "items"} processed`;
+          const itemDetails = item.items?.length ? `
             <details class="activity-detail">
-              <summary>View ${item.items.length} order details</summary>
+              <summary>View ${item.items.length} item${item.items.length === 1 ? "" : "s"}</summary>
               <div class="activity-items">${item.items.map(detailItem => `
                 <div class="activity-item">
                   <span>${escapeHtml(detailItem.sku || "-")}</span>
-                  <span>${escapeHtml(detailItem.qty ? `Qty: ${detailItem.qty}` : "")}</span>
+                  <span>${escapeHtml(detailItem.qty !== "" && detailItem.qty != null ? `Qty: ${detailItem.qty}` : "")}</span>
                 </div>`).join("")}</div>
             </details>` : "";
+          const activityDetail = item.detail ? `<div class="activity-reason">Detail: ${escapeHtml(item.detail)}</div>` : "";
+          const detail = itemDetails || activityDetail ? `${itemDetails}${activityDetail}` : "";
           const badgeClass = item.status === "failed" ? "badge-danger" : "";
           return `
             <div class="activity">
@@ -1962,6 +2043,8 @@ function toggleTheme() {
               <div>
                 <span class="badge ${badgeClass}">${escapeHtml(item.status === "failed" ? "Failed" : "Success")}</span>
                 <div class="muted">${escapeHtml(item.time || "")}</div>
+                <div class="muted">Marketplace: ${escapeHtml(item.marketplace || "Internal")}</div>
+                ${item.user ? `<div class="muted">User: ${escapeHtml(item.user)}</div>` : ""}
               </div>
               ${detail}
             </div>`;
@@ -2151,14 +2234,164 @@ function toggleTheme() {
         }
       }
 
-     function openQuick() {
+     function findFactorySelected(sku) {
+        return factorySelectedItems.find(item => item.sku === sku);
+      }
+
+      function renderFactorySelected() {
+        if (!factorySelectedItems.length) {
+          factorySelectedList.innerHTML = "<p class='sel-empty'>Belum ada SKU dipilih. Klik produk di kolom kiri.</p>";
+          return;
+        }
+
+        factorySelectedList.innerHTML = factorySelectedItems.map(item => `
+          <div class="sel-item">
+            <div class="sel-info">
+              <div class="sel-sku">${escapeHtml(item.sku)}</div>
+              <div class="sel-meta">${escapeHtml(item.nama || "-")}${item.variasi ? " · " + escapeHtml(item.variasi) : ""} · Stok: ${formatNumber(item.stock)}</div>
+            </div>
+            <label class="factory-field">Qty Pesan
+              <input class="sel-value" type="number" min="0" step="1" inputmode="numeric" data-factory-qty="${escapeHtml(item.sku)}" placeholder="Jumlah" value="${escapeHtml(item.qty)}">
+            </label>
+            <label class="factory-field">Catatan
+              <input class="sel-value" type="text" data-factory-note="${escapeHtml(item.sku)}" placeholder="Opsional" value="${escapeHtml(item.note)}">
+            </label>
+            <button class="sel-remove" type="button" title="Hapus ${escapeHtml(item.sku)}" aria-label="Hapus ${escapeHtml(item.sku)}" data-remove-factory-sku="${escapeHtml(item.sku)}">×</button>
+          </div>`).join("");
+      }
+
+      function renderFactoryPicker() {
+        const query = factoryPickerFilter.value.trim().toLowerCase();
+        const products = (factoryPickerProducts || []).filter(item => [item.sku, item.nama, item.variasi].join(" ").toLowerCase().includes(query));
+
+        if (!products.length) {
+          factoryPickerGrid.innerHTML = query
+            ? "<p class='muted'>Tidak ada produk yang cocok dengan pencarian.</p>"
+            : "<p class='muted'>Belum ada produk untuk dipilih.</p>";
+          return;
+        }
+
+        factoryPickerGrid.innerHTML = products.map(item => {
+          const selected = Boolean(findFactorySelected(item.sku));
+          const photo = safePhotoUrl(item.foto);
+          const label = initials(item.nama || item.sku);
+          return `<button class="picker-item${selected ? " selected" : ""}" type="button" data-factory-sku="${escapeHtml(item.sku)}" aria-pressed="${selected}">
+            <span class="picker-thumb">${photo ? `<img src="${escapeHtml(photo)}" alt="" loading="lazy" onerror="this.remove()">` : label}</span>
+            <span class="picker-name">${escapeHtml(item.nama || "-")}</span>
+            <span class="picker-sku">${escapeHtml(item.sku)}${item.variasi ? " · " + escapeHtml(item.variasi) : ""}</span>
+            <span class="picker-stock">Stok: ${formatNumber(item.stock)}</span>
+          </button>`;
+        }).join("");
+      }
+
+      async function loadFactoryProducts() {
+        setStatus(factoryPickerStatus, "Memuat daftar produk...");
+
+        try {
+          const payload = await api("/api/web?route=products", { headers: authHeaders() });
+          factoryPickerProducts = payload.products || [];
+          renderFactoryPicker();
+          setStatus(factoryPickerStatus, "");
+        } catch (error) {
+          factoryPickerGrid.innerHTML = `<p class="status error">Gagal memuat produk: ${escapeHtml(error.message)}</p>`;
+          setStatus(factoryPickerStatus, "Periksa koneksi lalu coba lagi.", true);
+        }
+      }
+
+      function openFactoryOrder() {
+        factorySelectedItems.length = 0;
+        factoryPickerFilter.value = "";
+        factoryPickerGrid.innerHTML = "";
+        renderFactorySelected();
+        setStatus(factoryOrderStatus, "");
+        factoryOrderModal.classList.add("open");
+        factoryOrderModal.setAttribute("aria-hidden", "false");
+        loadFactoryProducts();
+        factoryPickerFilter.focus();
+      }
+
+      function closeFactoryOrder() {
+        factoryOrderModal.classList.remove("open");
+        factoryOrderModal.setAttribute("aria-hidden", "true");
+        factoryOrderReturnFocus?.focus();
+      }
+
+      function toggleFactorySelection(sku) {
+        const product = (factoryPickerProducts || []).find(item => item.sku === sku);
+        if (!product) return;
+
+        const index = factorySelectedItems.findIndex(item => item.sku === sku);
+        if (index >= 0) {
+          factorySelectedItems.splice(index, 1);
+        } else {
+          factorySelectedItems.push({
+            sku: product.sku,
+            nama: product.nama || "",
+            variasi: product.variasi || "",
+            stock: product.stock,
+            qty: "",
+            note: ""
+          });
+        }
+
+        renderFactoryPicker();
+        renderFactorySelected();
+      }
+
+      function syncFactoryField(target) {
+        const sku = target.dataset.factoryQty || target.dataset.factoryNote;
+        const item = findFactorySelected(sku);
+        if (!item) return;
+        if (target.dataset.factoryQty) item.qty = target.value;
+        if (target.dataset.factoryNote) item.note = target.value;
+      }
+
+      async function downloadFactoryOrder() {
+        if (!factorySelectedItems.length) {
+          setStatus(factoryOrderStatus, "Pilih minimal satu SKU.", true);
+          return;
+        }
+
+        const items = factorySelectedItems.map(item => ({ sku: item.sku, qty: item.qty, note: item.note }));
+        setStatus(factoryOrderStatus, "Membuat sheet pabrik...");
+        downloadFactoryOrderButton.disabled = true;
+
+        try {
+          const response = await fetch("/api/web?route=factory-order", {
+            method: "POST",
+            headers: authHeaders({ "Content-Type": "application/json" }),
+            body: JSON.stringify({ items })
+          });
+          if (!response.ok) {
+            const payload = await response.json().catch(() => ({}));
+            throw new Error(payload.error || "Gagal membuat sheet pabrik.");
+          }
+
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "factory-order.xlsx";
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          URL.revokeObjectURL(url);
+          setStatus(factoryOrderStatus, "Sheet pabrik berhasil dibuat.");
+        } catch (error) {
+          setStatus(factoryOrderStatus, error.message, true);
+        } finally {
+          downloadFactoryOrderButton.disabled = false;
+        }
+      }
+
+function openQuick() {
     // Default action saat modal dibuka
     manualAction.value = "restock";
 
     refreshQuickCopy();
     renderSelectedList();
     quickModal.classList.add("open");
-    loadPickerProducts();
+    loadPickerProducts(true);
 }
 
       function closeQuick() {
@@ -2190,62 +2423,10 @@ function toggleTheme() {
         : "2. Isi Jumlah";
 }
 
-      function resizeImage(file, maxSize = 160, maxBytes = 15 * 1024) {
-        return new Promise((resolve, reject) => {
-          const image = new Image();
-          const objectUrl = URL.createObjectURL(file);
-
-          image.onload = () => {
-            URL.revokeObjectURL(objectUrl);
-
-            let { width, height } = image;
-
-            if (width > maxSize || height > maxSize) {
-              const scale = Math.min(maxSize / width, maxSize / height);
-              width = Math.round(width * scale);
-              height = Math.round(height * scale);
-            }
-
-            const canvas = document.createElement("canvas");
-            canvas.width = width;
-            canvas.height = height;
-            canvas.getContext("2d").drawImage(image, 0, 0, width, height);
-
-            const qualities = [0.75, 0.6, 0.45, 0.3];
-
-            const tryQuality = index => {
-              canvas.toBlob(blob => {
-                if (!blob) {
-                  reject(new Error("Gagal memproses foto."));
-                  return;
-                }
-
-                if (blob.size <= maxBytes || index >= qualities.length - 1) {
-                  resolve(blob);
-                  return;
-                }
-
-                tryQuality(index + 1);
-              }, "image/jpeg", qualities[index]);
-            };
-
-            tryQuality(0);
-          };
-
-          image.onerror = () => {
-            URL.revokeObjectURL(objectUrl);
-            reject(new Error("File bukan gambar yang valid."));
-          };
-
-          image.src = objectUrl;
-        });
-      }
-
       async function uploadPhotoFor(sku, file) {
-        const blob = await resizeImage(file);
         const form = new FormData();
         form.append("sku", sku);
-        form.append("file", blob, `${sku}.jpg`);
+        form.append("file", file, file.name || `${sku}.jpg`);
 
         const payload = await api("/api/web?route=photo", {
           method: "POST",
@@ -2629,6 +2810,37 @@ function toggleTheme() {
       document.querySelectorAll("[data-quick]").forEach(button => {
   button.addEventListener("click", openQuick);
 });
+
+      const factoryOrderTrigger = document.querySelector("[data-factory-order]");
+      let factoryOrderReturnFocus = null;
+      factoryOrderTrigger.addEventListener("click", () => {
+        factoryOrderReturnFocus = document.activeElement;
+        openFactoryOrder();
+      });
+      document.querySelector("[data-close-factory]").addEventListener("click", closeFactoryOrder);
+      factoryOrderModal.addEventListener("click", event => {
+        if (event.target === factoryOrderModal) closeFactoryOrder();
+      });
+      document.addEventListener("keydown", event => {
+        if (event.key === "Escape" && factoryOrderModal.classList.contains("open")) {
+          closeFactoryOrder();
+        }
+      });
+      factoryPickerFilter.addEventListener("input", renderFactoryPicker);
+      factoryPickerGrid.addEventListener("click", event => {
+        const button = event.target.closest("[data-factory-sku]");
+        if (button) toggleFactorySelection(button.dataset.factorySku);
+      });
+      factorySelectedList.addEventListener("click", event => {
+        const button = event.target.closest("[data-remove-factory-sku]");
+        if (!button) return;
+        const index = factorySelectedItems.findIndex(item => item.sku === button.dataset.removeFactorySku);
+        if (index >= 0) factorySelectedItems.splice(index, 1);
+        renderFactoryPicker();
+        renderFactorySelected();
+      });
+      factorySelectedList.addEventListener("input", event => syncFactoryField(event.target));
+      downloadFactoryOrderButton.addEventListener("click", downloadFactoryOrder);
 
       document.querySelector("[data-close-modal]").addEventListener("click", closeQuick);
       quickModal.addEventListener("click", event => {

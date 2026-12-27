@@ -48,7 +48,17 @@ export function createGoogleSheets({
 
   privateKey,
 
-  folderId
+  folderId,
+
+  clientId,
+
+  clientSecret,
+
+  refreshToken,
+
+  photoDriveConfig = null,
+
+  googleApi = google
 
 }) {
 
@@ -100,7 +110,7 @@ export function createGoogleSheets({
 
   const auth =
 
-    new google.auth.GoogleAuth({
+    new googleApi.auth.GoogleAuth({
 
       credentials: {
 
@@ -132,7 +142,7 @@ export function createGoogleSheets({
 
     sheets:
 
-      google.sheets({
+      googleApi.sheets({
 
         version: "v4",
 
@@ -142,7 +152,7 @@ export function createGoogleSheets({
 
     drive:
 
-      google.drive({
+      googleApi.drive({
 
         version: "v3",
 
@@ -153,6 +163,12 @@ export function createGoogleSheets({
     folderId:
 
       String(folderId || "").trim(),
+
+    photoDriveConfig: photoDriveConfig || {
+      clientId,
+      clientSecret,
+      refreshToken
+    },
 
     spreadsheetId:
 

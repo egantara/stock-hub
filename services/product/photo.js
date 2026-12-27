@@ -24,19 +24,18 @@ import {
 }
 from "./service.js";
 
-//
-// Penyimpanan foto: tab sheet "PHOTOS" (kolom A = SKU, kolom B = data URL).
-// Terpisah dari PRODUCTS agar perintah stok tidak memuat base64 berat.
-//
-// BATAS AMAN: 1 sel Google Sheets = 50.000 karakter.
-// base64 = 4/3 * byte, + prefix "data:image/jpeg;base64," (23 char)
-// 34KB binary -> ~46.5K char -> masih aman di bawah 50K.
-//
-export const PHOTO_LIMIT = 34 * 1024;
+import {
+  assertPhotoWriteReady,
+  storeOriginalPhoto,
+  photoFileName
+}
+from "./photo-drive.js";
 
+//
+// Penyimpanan foto: tab sheet "PHOTOS" (kolom A = SKU, kolom B = URL).
+// Foto lama berupa data URL tetap dibaca, sedangkan foto baru memakai Drive.
+//
 export const PHOTO_SHEET = "PHOTOS";
-
-export const SHEET_CELL_LIMIT = 50000;
 
 const PHOTO_COLUMNS = ["image/jpeg", "image/png", "image/webp"];
 
@@ -71,6 +70,10 @@ function extractDriveFileId(value) {
   return match ? match[1] : "";
 }
 
+export function normalizePhotoSku(value) {
+  return String(value ?? "").trim().toLowerCase();
+}
+
 export function resolvePhotoUrl(value) {
   const raw = String(value || "").trim();
 
@@ -82,17 +85,25 @@ export function resolvePhotoUrl(value) {
     return raw;
   }
 
+  const fileId = extractDriveFileId(raw);
+
+  if (fileId && /drive\.google\.com/i.test(raw)) {
+    return `https://drive.google.com/thumbnail?id=${fileId}&sz=w400`;
+  }
+
   if (/^https?:\/\//i.test(raw)) {
     return raw;
   }
-
-  const fileId = extractDriveFileId(raw);
 
   if (fileId) {
     return `https://drive.google.com/thumbnail?id=${fileId}&sz=w400`;
   }
 
   return "";
+}
+
+export function getPhotoForSku(photoMap, sku) {
+  return photoMap?.get(normalizePhotoSku(sku)) || "";
 }
 
 export async function ensurePhotoSheet({ google }) {
@@ -123,7 +134,7 @@ export async function loadPhotoMap({ google }) {
   const map = new Map();
 
   for (const row of rows) {
-    const sku = String(row.SKU || "").trim();
+    const sku = normalizePhotoSku(row.SKU);
     const foto = String(row.FOTO || row.PHOTO || "").trim();
 
     if (sku && foto) {
@@ -169,6 +180,37 @@ export function findTwinSkus({ store, product, sku }) {
   return [...twins];
 }
 
+export function buildPhotoWritePlan({ rows, skus, url }) {
+  const rowIndexBySku = new Map();
+
+  for (const row of rows) {
+    const rowSku = normalizePhotoSku(row.SKU);
+
+    if (rowSku && !rowIndexBySku.has(rowSku)) {
+      rowIndexBySku.set(rowSku, row.__rowNumber);
+    }
+  }
+
+  const updates = [];
+  const appended = [];
+
+  for (const targetSku of skus) {
+    const cleanTargetSku = String(targetSku || "").trim();
+    const existingRow = rowIndexBySku.get(normalizePhotoSku(cleanTargetSku));
+
+    if (existingRow) {
+      updates.push({
+        range: `${PHOTO_SHEET}!B${existingRow}`,
+        values: [[url]]
+      });
+    } else {
+      appended.push([cleanTargetSku, url]);
+    }
+  }
+
+  return { updates, appended };
+}
+
 export async function uploadProductPhoto({
   google,
   sku,
@@ -185,9 +227,9 @@ export async function uploadProductPhoto({
     throw new ValidationError("Foto produk belum dipilih.");
   }
 
-  if (buffer.length > PHOTO_LIMIT) {
+  if (buffer.length > 12 * 1024 * 1024) {
     throw new ValidationError(
-      "Foto terlalu besar bahkan setelah kompresi. Coba gunakan foto lain atau kecilkan ukurannya."
+      "Foto terlalu besar. Ukuran maksimum foto adalah 12 MB."
     );
   }
 
@@ -197,6 +239,11 @@ export async function uploadProductPhoto({
     throw new ValidationError("Format foto harus JPG, PNG, atau WebP.");
   }
 
+  assertPhotoWriteReady({
+    folderId: google.folderId,
+    google
+  });
+
   const store = await loadStore({ google });
   const product = findProduct({ store, sku: cleanSku });
 
@@ -204,47 +251,31 @@ export async function uploadProductPhoto({
     throw new BusinessError("SKU tidak ditemukan.");
   }
 
-  const dataUrl = `data:${mimeType};base64,${buffer.toString("base64")}`;
-
-  if (dataUrl.length > SHEET_CELL_LIMIT) {
-    throw new ValidationError("Foto terlalu besar untuk disimpan. Coba foto lain yang lebih kecil.");
-  }
-
   const rows = await ensurePhotoSheet({ google });
-  const rowIndexBySku = new Map();
-
-  for (const row of rows) {
-    const rowSku = String(row.SKU || "").trim();
-
-    if (rowSku && !rowIndexBySku.has(rowSku)) {
-      rowIndexBySku.set(rowSku, row.__rowNumber);
-    }
-  }
-
   const twinSkus = findTwinSkus({ store, product, sku: cleanSku });
+  const drivePhoto = await storeOriginalPhoto({
+    google,
+    folderId: google.folderId,
+    key: `sku:${cleanSku}`,
+    fileName: photoFileName({
+      sku: cleanSku,
+      extension: mimeType.split("/")[1]
+    }),
+    mimeType,
+    buffer
+  });
+  const plan = buildPhotoWritePlan({
+    rows,
+    skus: twinSkus,
+    url: drivePhoto.url
+  });
 
-  const updates = [];
-  const appended = [];
-
-  for (const targetSku of twinSkus) {
-    const existingRow = rowIndexBySku.get(targetSku);
-
-    if (existingRow) {
-      updates.push({
-        range: `${PHOTO_SHEET}!B${existingRow}`,
-        values: [[dataUrl]]
-      });
-    } else {
-      appended.push([targetSku, dataUrl]);
-    }
-  }
-
-  await batchUpdate({ google, updates });
+  await batchUpdate({ google, updates: plan.updates });
 
   await appendRows({
     google,
     sheetName: PHOTO_SHEET,
-    rows: appended
+    rows: plan.appended
   });
 
   await syncProductFotoColumn({ google, skus: twinSkus }).catch(error => {
@@ -253,7 +284,7 @@ export async function uploadProductPhoto({
 
   return {
     sku: cleanSku,
-    url: dataUrl,
+    url: drivePhoto.url,
     twins: twinSkus,
     user: user || ""
   };
@@ -344,14 +375,15 @@ export function planFotoUpdates({
   dataRows.forEach((row, index) => {
 
     const sku = String(row[skuIndex] ?? "").trim();
+    const normalizedSku = normalizePhotoSku(sku);
 
-    if (!sku || (onlySkus && !onlySkus.has(sku))) {
+    if (!sku || (onlySkus && ![...onlySkus].some(item => normalizePhotoSku(item) === normalizedSku))) {
       return;
     }
 
     checked += 1;
 
-    const desired = photoSkus.has(sku) ? PHOTO_YES : PHOTO_NO;
+    const desired = photoSkus.has(normalizedSku) ? PHOTO_YES : PHOTO_NO;
     const current = String(row[fotoIndex] ?? "").trim();
 
     if (current === desired) {
@@ -392,7 +424,7 @@ export async function syncProductFotoColumn({ google, skus = null }) {
 
   for (let index = 1; index < photoRaw.length; index++) {
 
-    const sku = String(photoRaw[index]?.[0] ?? "").trim();
+    const sku = normalizePhotoSku(photoRaw[index]?.[0]);
     const foto = String(photoRaw[index]?.[1] ?? "").trim();
 
     if (sku && foto) {

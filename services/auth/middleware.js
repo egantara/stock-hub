@@ -118,7 +118,24 @@ export async function requireSession({
 
       privateKey:
 
-        license.google.privateKey
+        license.google.privateKey,
+
+      folderId:
+
+        license.google.folderId,
+
+      photoDriveConfig: {
+
+        clientId:
+          license.google.clientId,
+
+        clientSecret:
+          license.google.clientSecret,
+
+        refreshToken:
+          license.google.refreshToken
+
+      }
 
     });
 
