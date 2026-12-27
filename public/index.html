@@ -592,6 +592,17 @@ document.documentElement.dataset.theme = theme;
         align-items: stretch;
       }
 
+      .grid-main > .panel {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .grid-main > .panel > .quick,
+      .grid-main > .panel > .export-actions {
+        margin-top: auto;
+      }
+
       .grid-bottom {
         display: grid;
         grid-template-columns: repeat(2, minmax(300px, 1fr));
@@ -858,7 +869,7 @@ transition:
 
       .activity-item {
         display: flex;
-        justify-content: space-between;
+        justify-content: flex-start;
         gap: 12px;
         color: var(--muted);
         font-size: 13px;
@@ -1075,7 +1086,7 @@ color:var(--badge-text);
       .note-row { margin-top: 10px; }
       #quick .quick { height: 250px; }
 
-      #download .export-actions { height: 150px; }
+      #download .export-actions { height: 250px; }
 
       .metrics { gap: 12px; }
       .metric { min-height: 80px; padding: 10px 12px; gap: 10px; }
@@ -1631,7 +1642,7 @@ color:var(--badge-text);
                     <div class="panel" id="quick">
             <div class="panel-head">
               <div>
-                <h2>Quick Action (Multi SKU)</h2>
+                <h2>Quick Action</h2>
               </div>
             </div>
             <button class="quick primary" type="button" data-quick="multi">
@@ -1644,12 +1655,12 @@ color:var(--badge-text);
           <div class="panel" id="factoryOrder">
             <div class="panel-head">
               <div>
-                <h2>Pesanan Pabrik</h2>
+                <h2>Factory Order</h2>
               </div>
             </div>
             <button class="quick" type="button" data-factory-order>
               <span class="mini-icon">▣</span>
-              <strong>Pesanan Pabrik</strong>
+              <strong>Factory Order</strong>
               <small>Pilih SKU manual, qty opsional<br>Download dengan foto produk</small>
             </button>
           </div>
@@ -1658,7 +1669,7 @@ color:var(--badge-text);
             <div class="panel-head">
               <div>
                 <h2>Download Export</h2>
-                <p class="muted">Download stock update files for marketplaces</p>
+                <p class="muted">For marketplaces</p>
               </div>
             </div>
             <div class="export-actions">
@@ -1728,7 +1739,7 @@ color:var(--badge-text);
       <div class="modal" role="dialog" aria-modal="true" aria-labelledby="factoryOrderTitle" aria-describedby="factoryOrderHint">
         <div class="panel-head">
           <div>
-            <h2 id="factoryOrderTitle">Pesanan Pabrik</h2>
+            <h2 id="factoryOrderTitle">Factory Order</h2>
             <p class="muted" id="factoryOrderHint">Pilih SKU manual, isi jumlah pesanan, lalu download.</p>
           </div>
           <button class="button light" type="button" data-close-factory>Tutup</button>
@@ -1994,9 +2005,12 @@ function toggleTheme() {
           const logo = marketplaceLogo(item.marketplace, item.activityType);
           const isFileActivity = item.activityType === "UPLOAD" || item.activityType === "DOWNLOAD";
           const count = Number(item.count || 0);
+          const onlyItem = item.items?.length === 1 ? item.items[0] : null;
           const countLabel = isFileActivity
             ? (item.status === "failed" ? "Failed" : "Success")
-            : `${count} ${count === 1 ? "item" : "items"} processed`;
+            : (onlyItem
+              ? `${onlyItem.sku || "SKU"}${onlyItem.qty !== "" && onlyItem.qty != null ? ` • Qty: ${onlyItem.qty}` : ""}`
+              : `${count} SKU${count === 1 ? "" : "s"} processed`);
           const itemDetails = item.items?.length ? `
             <details class="activity-detail">
               <summary>View ${item.items.length} item${item.items.length === 1 ? "" : "s"}</summary>
@@ -2019,8 +2033,6 @@ function toggleTheme() {
               <div>
                 <span class="badge ${badgeClass}">${escapeHtml(item.status === "failed" ? "Failed" : "Success")}</span>
                 <div class="muted">${escapeHtml(item.time || "")}</div>
-                <div class="muted">Marketplace: ${escapeHtml(item.marketplace || "Internal")}</div>
-                ${item.user ? `<div class="muted">User: ${escapeHtml(item.user)}</div>` : ""}
               </div>
               ${detail}
             </div>`;
@@ -2329,7 +2341,7 @@ function toggleTheme() {
         }
 
         const items = factorySelectedItems.map(item => ({ sku: item.sku, qty: item.qty, note: item.note }));
-        setStatus(factoryOrderStatus, "Membuat pesanan pabrik...");
+        setStatus(factoryOrderStatus, "Membuat Factory Order...");
         downloadFactoryOrderButton.disabled = true;
 
         try {
@@ -2340,7 +2352,7 @@ function toggleTheme() {
           });
           if (!response.ok) {
             const payload = await response.json().catch(() => ({}));
-            throw new Error(payload.error || "Gagal membuat pesanan pabrik.");
+            throw new Error(payload.error || "Gagal membuat Factory Order.");
           }
 
           const blob = await response.blob();
@@ -2352,7 +2364,7 @@ function toggleTheme() {
           link.click();
           link.remove();
           URL.revokeObjectURL(url);
-          setStatus(factoryOrderStatus, "Pesanan pabrik berhasil dibuat.");
+          setStatus(factoryOrderStatus, "Factory Order berhasil dibuat.");
         } catch (error) {
           setStatus(factoryOrderStatus, error.message, true);
         } finally {
