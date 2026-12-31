@@ -156,26 +156,46 @@
       'january', 'february', 'march', 'april', 'may', 'june',
       'july', 'august', 'september', 'october', 'november', 'december'
     ];
-    return (text.includes(monthNames[month]) || text.includes(englishNames[month])) &&
+    const shortEnglishNames = [
+      'jan', 'feb', 'mar', 'apr', 'may', 'jun',
+      'jul', 'aug', 'sep', 'oct', 'nov', 'dec'
+    ];
+    return (text.includes(monthNames[month]) || text.includes(englishNames[month]) || text.includes(shortEnglishNames[month])) &&
       text.includes(String(year));
   }
 
-  function findPanelForDate(cal, year, month, fallback) {
-    const panels = [
+  function getDatePanels(cal) {
+    return [
       cal.querySelector('.eds-daterange-picker-panel__body-left'),
       cal.querySelector('.eds-daterange-picker-panel__body-right')
     ].filter(Boolean);
-    return panels.find(panel => panelForMonth(panel, year, month)) || fallback;
+  }
+
+  function findPanelForDate(cal, year, month, fallback = null) {
+    const panels = getDatePanels(cal);
+    return panels.find(panel => panelForMonth(panel, year, month)) || fallback || panels[0] || cal;
+  }
+
+  function findDayMatch(cal, date, preferredPanel = null) {
+    const panels = getDatePanels(cal);
+    const monthPanel = panels.find(panel => panelForMonth(panel, date.getFullYear(), date.getMonth())) || null;
+    const orderedPanels = [
+      monthPanel,
+      preferredPanel,
+      ...panels
+    ].filter((panel, index, list) => panel && list.indexOf(panel) === index);
+
+    for (const panel of orderedPanels) {
+      const match = findDayInEdsPanel(panel, String(date.getDate()));
+      if (match) return { match, panel };
+    }
+    return null;
   }
 
   async function selectManualSevenDayRange(modal) {
     const now = new Date();
-    const todayDay = now.getDate();
     const start = new Date(now);
     start.setDate(start.getDate() - 6);
-    const startDay = start.getDate();
-
-    const isStartInCurrentMonth = (start.getMonth() === now.getMonth() && start.getFullYear() === now.getFullYear());
 
     // Langsung klik kolom input di bawah Periode Tanggal sesuai instruksi
     reportStep('Shopee: Mengklik kolom input di bawah Periode Tanggal...');
@@ -191,48 +211,37 @@
       throw new Error('Panel kalender EDS tidak muncul setelah kolom input diklik.');
     });
 
-    const leftPanel = cal.querySelector('.eds-daterange-picker-panel__body-left') || cal;
-    const rightPanel = cal.querySelector('.eds-daterange-picker-panel__body-right') || cal;
-
-    // Jika kedua tanggal berada di bulan yang sama, Shopee menampilkan
-    // keduanya pada panel kanan. Jangan menebak dari innerText panel karena
-    // struktur EDS dapat memuat header bulan lain di parent.
-    const startPanel = isStartInCurrentMonth
-      ? rightPanel
-      : leftPanel;
-
     // Klik tanggal mulai
-    reportStep(`Shopee: Memilih tanggal mulai (tgl ${startDay})...`);
-    const startMatch = await waitFor(() => findDayInEdsPanel(startPanel, startDay), 15000).catch(() => {
-      throw new Error(`Angka tanggal mulai (${startDay}) tidak ditemukan di panel kalender.`);
+    reportStep(`Shopee: Memilih tanggal mulai (tgl ${start.getDate()})...`);
+    const startSelection = await waitFor(() => {
+      const currentCal = document.querySelector('.eds-daterange-picker-panel') ||
+        (modal && modal.querySelector('.eds-daterange-picker-panel'));
+      if (!currentCal || !isVisible(currentCal)) return null;
+      return findDayMatch(currentCal, start);
+    }, 15000).catch(() => {
+      throw new Error(`Angka tanggal mulai (${start.getDate()}) tidak ditemukan di panel kalender.`);
     });
-    clickDayTarget(startMatch);
+    clickDayTarget(startSelection.match);
 
     // Kalender render ulang: segarkan referensi panel
     reportStep('Shopee: Menunggu kalender diperbarui...');
-    const calFresh = document.querySelector('.eds-daterange-picker-panel') ||
-      (modal && modal.querySelector('.eds-daterange-picker-panel')) || cal;
 
     // Shopee menggambar ulang panel setelah tanggal mulai dipilih.
     // Ambil kalender dan panel terbaru setiap kali polling.
-    reportStep(`Shopee: Memilih tanggal selesai (tgl ${todayDay})...`);
+    reportStep(`Shopee: Memilih tanggal selesai (tgl ${now.getDate()})...`);
     const endMatch = await waitFor(() => {
       const currentCal = document.querySelector('.eds-daterange-picker-panel') ||
         (modal && modal.querySelector('.eds-daterange-picker-panel'));
       if (!currentCal || !isVisible(currentCal)) return null;
-      const left = currentCal.querySelector('.eds-daterange-picker-panel__body-left') || currentCal;
-      const right = currentCal.querySelector('.eds-daterange-picker-panel__body-right') || currentCal;
-      const endPanel = isStartInCurrentMonth
-        ? right
-        : findPanelForDate(currentCal, now.getFullYear(), now.getMonth(), right);
-      return findDayInEdsPanel(endPanel, todayDay);
+      const endSelection = findDayMatch(currentCal, now, startSelection.panel);
+      return endSelection?.match || null;
     }, 15000).catch(() => null);
 
     if (endMatch) {
       clickDayTarget(endMatch);
     } else {
       // Kalender menutup setelah rentang diterima. Lanjutkan ke Export.
-      reportStep(`Shopee: Rentang tanggal ${startDay}-${todayDay} diterima.`);
+      reportStep(`Shopee: Rentang tanggal ${start.getDate()}-${now.getDate()} diterima.`);
     }
   }
 

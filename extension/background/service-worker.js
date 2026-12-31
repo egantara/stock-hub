@@ -382,15 +382,13 @@ async function obtainFileBlob(tabId, downloadInfo, exportRes, { preferDownload =
           finish(null, error);
         }
       });
-      if (file instanceof Blob) return file;
-      if (file && typeof file.arrayBuffer === 'function') {
-        return new Blob([await file.arrayBuffer()]);
-      }
-      if (file instanceof ArrayBuffer) return new Blob([file]);
-      if (file && ArrayBuffer.isView(file)) return new Blob([file.buffer]);
-      if (file && typeof file === 'object' && file.buffer instanceof ArrayBuffer) {
-        return new Blob([file.buffer]);
-      }
+      let reportBlob = null;
+      if (file instanceof Blob) reportBlob = file;
+      else if (file && typeof file.arrayBuffer === 'function') reportBlob = new Blob([await file.arrayBuffer()]);
+      else if (file instanceof ArrayBuffer) reportBlob = new Blob([file]);
+      else if (file && ArrayBuffer.isView(file)) reportBlob = new Blob([file.buffer]);
+      else if (file && typeof file === 'object' && file.buffer instanceof ArrayBuffer) reportBlob = new Blob([file.buffer]);
+      if (reportBlob && await isValidOrderBlob(reportBlob, sourceName)) return reportBlob;
     } catch (err) {
       console.warn('Firefox downloads.getFile gagal:', err);
     }
@@ -469,10 +467,8 @@ function waitForDownload(timeoutMs = 60000, expectedFilename = () => null) {
     const timer = setTimeout(async () => {
       cleanup();
       // Saat timeout, coba cari download terbaru yang mungkin sudah selesai
-      if (!expectedFilename()) {
-        const latest = await findLatestDownload();
-        if (latest) return resolve(latest);
-      }
+      const latest = await findLatestDownload();
+      if (latest && matchesExpected(latest)) return resolve(latest);
       reject(new Error('Timeout menunggu file unduhan marketplace (60 detik)'));
     }, timeoutMs);
 
@@ -561,7 +557,8 @@ async function runSync(options = { shopee: true, tokopedia: true }) {
         }
         await ensureMarketplaceSession(shopeeTab, 'Shopee');
 
-        const downloadPromise = waitForDownload(90000).catch(err => {
+        let expectedShopeeFilename = '';
+        const downloadPromise = waitForDownload(90000, () => expectedShopeeFilename).catch(err => {
           broadcastProgress(`Catatan download Shopee: ${err.message}`, 'skipped');
           return null;
         });
@@ -570,6 +567,7 @@ async function runSync(options = { shopee: true, tokopedia: true }) {
         const exportRes = await sendMessageToReadyTab(shopeeTab.id, {
           action: 'SHOPEE_EXPORT_ORDERS'
         });
+        expectedShopeeFilename = String(exportRes?.fileName || '').split(/[\\/]/).pop().replace(/:/g, '');
 
         if (!exportRes?.success) {
           throw new Error(exportRes?.error || 'Gagal trigger ekspor Shopee');
