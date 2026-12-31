@@ -1253,6 +1253,27 @@ color:var(--badge-text);
         white-space: nowrap;
       }
 
+      .factory-stock {
+        display: grid;
+        gap: 4px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .factory-stock-value {
+        min-height: 36px;
+        display: flex;
+        align-items: center;
+        padding: 6px 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--surface-soft);
+        color: var(--ink);
+        font-size: 14px;
+        font-weight: 800;
+      }
+
       .sel-value {
         width: 96px;
         min-height: 36px;
@@ -1260,11 +1281,11 @@ color:var(--badge-text);
       }
 
       #factoryOrderModal .modal {
-        width: min(980px, 100%);
+        width: min(1400px, 92vw);
       }
 
       #factoryOrderModal .sel-item {
-        grid-template-columns: minmax(0, 1fr) 112px 132px 36px;
+        grid-template-columns: minmax(0, 1.4fr) 110px 120px minmax(180px, 1fr) 44px;
         align-items: end;
       }
 
@@ -1278,6 +1299,17 @@ color:var(--badge-text);
 
       .factory-field .sel-value {
         width: 100%;
+      }
+
+      .factory-list-head {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) 110px 120px minmax(180px, 1fr) 44px;
+        gap: 8px;
+        padding: 0 8px 8px;
+        color: var(--muted);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.02em;
       }
 
       .sel-remove {
@@ -1441,6 +1473,10 @@ color:var(--badge-text);
         .sku-columns,
         #factoryOrderModal .sku-columns {
           grid-template-columns: 1fr;
+        }
+
+        .factory-list-head {
+          display: none;
         }
 
         .content {
@@ -2231,19 +2267,30 @@ function toggleTheme() {
           return;
         }
 
-        factorySelectedList.innerHTML = factorySelectedItems.map(item => `
+        factorySelectedList.innerHTML = `
+          <div class="factory-list-head" aria-hidden="true">
+            <span>Nama Produk</span>
+            <span>Stok Sekarang</span>
+            <span>Qty Pesan</span>
+            <span>Catatan</span>
+            <span></span>
+          </div>` + factorySelectedItems.map(item => `
           <div class="sel-item">
             <div class="sel-info">
-              <div class="sel-sku">${escapeHtml(item.sku)}</div>
-              <div class="sel-meta">${escapeHtml(item.nama || "-")}${item.variasi ? " · " + escapeHtml(item.variasi) : ""} · Stok: ${formatNumber(item.stock)}</div>
+              <div class="sel-sku">${escapeHtml(item.nama || "-")}</div>
+              <div class="sel-meta">${escapeHtml(item.variasi || "Tanpa variasi")}</div>
+            </div>
+            <div class="factory-stock">
+              <span>Stok Sekarang</span>
+              <div class="factory-stock-value">${escapeHtml(formatNumber(item.stock))}</div>
             </div>
             <label class="factory-field">Qty Pesan
-              <input class="sel-value" type="number" min="0" step="1" inputmode="numeric" data-factory-qty="${escapeHtml(item.sku)}" placeholder="Jumlah" value="${escapeHtml(item.qty)}">
+              <input class="sel-value" type="number" min="0" step="1" inputmode="numeric" data-factory-qty="${escapeHtml(item.sku)}" placeholder="0" value="${escapeHtml(item.qty)}">
             </label>
             <label class="factory-field">Catatan
               <input class="sel-value" type="text" data-factory-note="${escapeHtml(item.sku)}" placeholder="Opsional" value="${escapeHtml(item.note)}">
             </label>
-            <button class="sel-remove" type="button" title="Hapus ${escapeHtml(item.sku)}" aria-label="Hapus ${escapeHtml(item.sku)}" data-remove-factory-sku="${escapeHtml(item.sku)}">×</button>
+            <button class="sel-remove" type="button" title="Hapus ${escapeHtml(item.nama || item.sku)}" aria-label="Hapus ${escapeHtml(item.nama || item.sku)}" data-remove-factory-sku="${escapeHtml(item.sku)}">×</button>
           </div>`).join("");
       }
 
